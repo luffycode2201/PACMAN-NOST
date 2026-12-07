@@ -1,4 +1,5 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {clientConfig,allowedOrigin}=require('./deployment');
 const {makeMap,spawns,getSpawns,movePlayer,powers,canOccupy,rankPlayers}=require('./shared');
 const rooms=new Map(),colors=['#d6ff42','#bda4ff','#ff8baf','#69e4ec','#ffbd6b','#7ee6a0'];
 function createRoom(code,now=Date.now(),mode='solo'){const map=makeMap(mode),pellets={};map.forEach((row,y)=>row.forEach((v,x)=>{if(!v)pellets[`${x},${y}`]=1}));const r={code,mode,width:map[0].length,height:map.length,map,pellets,players:[],started:now,ends:now+(mode==='rival'?120000:90000),round:1,drops:[],nextDrop:now+2500,nextHazard:now+5000,hazards:[],phase:mode==='rival'?'lobby':'live',serverTime:now,events:[],crown:mode==='rival'?{x:27.5,y:18.5,holder:null,capturing:null,progress:0,lockedUntil:now+4000}:null};rooms.set(code,r);return r;}
@@ -45,6 +46,15 @@ function stepRoom(r,dt,now){r.serverTime=now;r.players=r.players.filter(p=>!p.di
  if(now>=r.ends||r.players.every(p=>!p.alive)){r.phase='ended';r.ends=now;r.restartAt=now+7000;r.winner=rankPlayers(r.players,r.mode)[0]?.id}return r;
 }
 const server=http.createServer(async(req,res)=>{const url=new URL(req.url,'http://localhost');
+ res.setHeader('X-Content-Type-Options','nosniff');
+ if(url.pathname.startsWith('/api/')){
+  res.setHeader('Cache-Control','no-store');res.setHeader('Vary','Origin');
+  const origin=req.headers.origin;
+  if(origin){let sameHost=false;try{const source=new URL(origin);sameHost=['http:','https:'].includes(source.protocol)&&source.host===req.headers.host;}catch{}if(!sameHost&&!allowedOrigin(origin)){res.writeHead(403,{'Content-Type':'application/json'});return res.end(JSON.stringify({error:'Frontend origin is not allowed. Configure ALLOWED_ORIGINS on the game server.'}))}res.setHeader('Access-Control-Allow-Origin',origin);}
+  if(req.method==='OPTIONS'){res.writeHead(204,{'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'600'});return res.end();}
+ }
+ if(req.method==='GET'&&url.pathname==='/api/health'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({ok:true,service:'munch-club-game',transport:'sse',uptime:Math.floor(process.uptime())}));}
+ if(req.method==='GET'&&url.pathname==='/config.js'){try{res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'no-store'});return res.end(`window.MUNCH_CONFIG = Object.freeze(${JSON.stringify(clientConfig())});\n`)}catch{res.writeHead(503,{'Content-Type':'text/javascript'});return res.end('window.MUNCH_CONFIG = Object.freeze({apiBaseUrl:""});');}}
  if(req.method==='GET'&&url.pathname==='/api/events'){const r=rooms.get(url.searchParams.get('room')),p=r?.players.find(p=>p.id===url.searchParams.get('id'));if(!p){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive'});p.stream=res;delete p.disconnected;broadcast(r);req.on('close',()=>{if(p.stream===res){p.stream=null;p.disconnected=Date.now();p.input=[0,0]}});return;}
  if(req.method==='POST'&&url.pathname.startsWith('/api/')){try{let body='';for await(const c of req){body+=c;if(body.length>250000)throw Error('Avatar too large')}const data=JSON.parse(body||'{}'),now=Date.now();
   if(url.pathname==='/api/join'){const mode=data.mode==='rival'?'rival':'solo',code=String(data.room||'PUBLIC').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12)||'PUBLIC',r=rooms.get(code)||createRoom(code,now,mode);if(r.mode!==mode)throw Error('That room uses a different mode. Match its mode or choose a new code.');if(r.players.length>=(mode==='solo'?1:6))throw Error('Room full. Try a different code.');const p=makePlayer(r.players.length,data,now,mode);if(now-r.started>15000&&r.players.length){p.alive=false;p.hp=0}r.players.push(p);broadcast(r);res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({id:p.id,room:code,mode}))}

@@ -1,6 +1,8 @@
 # Munch Club — Survival + Crown Clash MVP
 
-Run with Node.js 18 or newer:
+**Production hosting:** the frontend is configured for Vercel; live multiplayer uses a persistent Node service. Follow [DEPLOYMENT.md](DEPLOYMENT.md) to deploy the supplied Render Blueprint, set `GAME_SERVER_URL` in Vercel, and allow the frontend origin. The Vercel build intentionally requires a game-server URL.
+
+Run with Node.js 22:
 
 ```sh
 npm start
@@ -31,6 +33,6 @@ Contracts reward surviving 45 seconds, clearing five laser lanes alive, and acti
 
 Real-time state is authoritative on the included dependency-free Node server, using server-sent events and HTTP input. Up to six players per room. Face photos are center-cropped to 128px, remain on the local server/browser, and are rendered as round avatars. Missions reward browser-local club coins. Profile and cosmetic inventory use localStorage. Premium Club Pass is a preview only, with no checkout.
 
-Run checks with `npm test` or `node --test test.js combat.test.js`.
+Run all checks with `npm test`. Build the Vercel frontend with `npm run build`.
 
 Production follow-up: persistent authenticated profiles, durable match history and leaderboard, moderated uploads, room cleanup, reconnection identity, abuse/rate limits, HTTPS, and payment integration. Current rooms reset on server restart. Google Fonts are optional and fall back to system fonts when offline.
