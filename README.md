@@ -1,2 +1,36 @@
-# PACMAN-NOST
-Addictive Pacman Game
+# Munch Club — Survival + Crown Clash MVP
+
+Run with Node.js 18 or newer:
+
+```sh
+npm start
+```
+
+Open http://localhost:3000. Use multiple browser tabs with the same room code to compete. To play across devices, connect to the same Wi-Fi and open `http://<host-computer-LAN-IP>:3000`. The host firewall may need to allow the Node server on the private network.
+
+Choose **Solo Survival** for the original 29 × 21, 90-second private arena. Choose **Crown Clash** for a 55 × 37 multiplayer district (3.34 times the map area), with a following camera and minimap. A Crown Clash lobby waits for two players before starting a 120-second round. Up to six players can compete. Invitations retain their game mode; a shared room cannot mix modes.
+
+## Crown Clash rules
+
+- Capture the gold crown by occupying its ring alone for 1.5 seconds. Multiple contenders stop capture. Carry it to earn 25 points each second; its beacon is visible to everyone.
+- Burst into a rival while moving toward them to **ram**: deal one life of damage, steal 25% of their current score (at least 30 if available), and take their crown. Earn an additional 50 points per tag and 150 for eliminating an opponent. One hit per burst, with a 6.5-second recharge.
+- Simultaneous head-on charges clash and repel without damage. Titan blocks incoming rams and lets a moving player shove rivals without bursting, subject to a 2.3-second attack cooldown. Knockback respects walls.
+- Ghost Mode prevents attacks both ways and forces a crown carrier to drop the crown. Hit players get two seconds of protection and cannot attack during it. Spawn protection lasts 2.5 seconds.
+- Living players rank ahead of eliminated players. Within each group, score decides rank, then survival time. All players return for the next round. Late arrivals after 15 seconds spectate until the next round.
+- Rival contracts reward two successful tags, 15 seconds of crown possession, and stealing 200 points. Original contracts remain in Solo Survival.
+
+Combat, crown capture, theft, damage, timers, and scoring run on the server. The event feed shows actual room interactions.
+
+The game occupies the full browser viewport. Use the fullscreen button for immersive play. Hold WASD / arrow keys to steer freely in any direction, or drag the mobile joystick. Movement uses continuous velocity, acceleration, normalized diagonal inputs, and circle-to-wall collision with substeps. The server simulates at 60 Hz, with interpolated rendering between 20 Hz snapshots.
+
+Survive 90 seconds with three lives. Laser lanes warn for 2.4 seconds before firing for 2.6 seconds. Waves target player lanes and intensify into crossfire. The final 30 seconds bring faster waves. Space bursts for 0.65 seconds with a 6.5-second recharge. Eliminated players spectate; everyone returns seven seconds after the round ends. Late arrivals after the first 15 seconds spectate until the next round. Survivors rank first, then survival time, then score.
+
+Shared power drops appear every 6.5 seconds (the first appears after 2.5 seconds), with at most two on the map. Each expires after 10 seconds and only one player can claim it. Each player has one inventory slot. Press E to consume the collected power; active powers cannot be stacked. Overdrive increases speed for 5 seconds. Ghost Mode hides the character from rivals and grants laser immunity for 5 seconds. Titan grows the character, grants laser immunity, and increases collection range for 6 seconds. A burst remains available independently of collected powers.
+
+Contracts reward surviving 45 seconds, clearing five laser lanes alive, and activating two collected powers. Each can be completed once per round. Surviving the full round earns a bonus. Coins and profile cosmetics remain saved in this browser. Open the profile button for the locker, contracts, help, and Club Pass preview.
+
+Real-time state is authoritative on the included dependency-free Node server, using server-sent events and HTTP input. Up to six players per room. Face photos are center-cropped to 128px, remain on the local server/browser, and are rendered as round avatars. Missions reward browser-local club coins. Profile and cosmetic inventory use localStorage. Premium Club Pass is a preview only, with no checkout.
+
+Run checks with `npm test` or `node --test test.js combat.test.js`.
+
+Production follow-up: persistent authenticated profiles, durable match history and leaderboard, moderated uploads, room cleanup, reconnection identity, abuse/rate limits, HTTPS, and payment integration. Current rooms reset on server restart. Google Fonts are optional and fall back to system fonts when offline.
