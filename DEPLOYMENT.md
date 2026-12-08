@@ -42,6 +42,8 @@ API input, SSE streams, and leave beacons connect directly to the game-service H
 
 If the API returns 403, correct `ALLOWED_ORIGINS`. If it returns 404 or HTML, check the service URL and deployment. A connection error means the service is unreachable or CORS is blocking the frontend. Refresh and rejoin after a server deploy/restart: rooms currently reset on restart.
 
+The frontend now begins server warm-up as soon as the page opens. Joining shares that request and displays elapsed wake-up time, retrying for up to roughly 75 seconds. This handles a sleeping free-tier instance more clearly, but it does not eliminate the provider’s cold start. An always-on service is needed for consistently fast first joins. Gameplay uses immediate local movement prediction with server reconciliation; protocol 2 streams omit unchanged maps and avatars to reduce traffic. Legacy streams are still accepted during deployment.
+
 ## Local development and checks
 
 `npm start` serves the UI and API together on `http://localhost:3000`; no environment variables are needed. Local `/config.js` defaults to a same-origin API. If testing separate origins, set `GAME_SERVER_URL` on the frontend-serving process and `ALLOWED_ORIGINS` on the game process. `.env.example` documents the variables; the app does not automatically load `.env` files.

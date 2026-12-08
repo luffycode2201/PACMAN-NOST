@@ -6,8 +6,14 @@ function build(output = path.join(__dirname, 'dist'), env = process.env) {
   // Validate before touching the build output. Never publish a localhost fallback on Vercel.
   const config = clientConfig(env);
   fs.mkdirSync(output, { recursive: true });
-  const assets = ['index.html', 'style.css', 'app.js', 'rival.js', 'shared.js', 'input.js', 'favicon.svg'];
+  const assets = ['index.html', 'style.css', 'refresh.css', 'app.js', 'rival.js', 'shared.js', 'input.js', 'netcode.js', 'connection.js', 'experience.js', 'favicon.svg'];
   for (const name of assets) fs.copyFileSync(path.join(__dirname, name), path.join(output, name));
+  // Establish the game-service TLS connection while the browser parses the UI.
+  if (config.apiBaseUrl) {
+    const htmlPath = path.join(output, 'index.html');
+    const html = fs.readFileSync(htmlPath, 'utf8').replace('</head>', `<link rel="preconnect" href="${config.apiBaseUrl}"></head>`);
+    fs.writeFileSync(htmlPath, html);
+  }
   fs.writeFileSync(path.join(output, 'config.js'), `window.MUNCH_CONFIG = Object.freeze(${JSON.stringify(config)});\n`);
   return { output, assets: [...assets, 'config.js'] };
 }

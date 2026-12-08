@@ -30,13 +30,13 @@ test('frontend build includes public assets and configuration, never server file
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'munch-build-'));
   try {
     build(root, { VERCEL: '1', GAME_SERVER_URL: 'https://game.example.com', PRIVATE_TOKEN: 'do-not-publish' });
-    assert.deepEqual(fs.readdirSync(root).sort(), ['app.js', 'config.js', 'favicon.svg', 'index.html', 'input.js', 'rival.js', 'shared.js', 'style.css']);
+    assert.deepEqual(fs.readdirSync(root).sort(), ['app.js', 'config.js', 'connection.js', 'experience.js', 'favicon.svg', 'index.html', 'input.js', 'netcode.js', 'refresh.css', 'rival.js', 'shared.js', 'style.css']);
     const config = fs.readFileSync(path.join(root, 'config.js'), 'utf8');
     assert.match(config, /https:\/\/game.example.com/);
     assert.ok(!config.includes('do-not-publish'));
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     assert.ok(html.indexOf('/config.js') < html.indexOf('/app.js'));
-    for (const match of html.matchAll(/(?:src|href)="(\/[^"?#]+)"/g)) {
+    for (const match of html.matchAll(/(?:src|href)="(\/(?!\/)[^"?#]+)"/g)) {
       assert.ok(fs.existsSync(path.join(root, match[1].slice(1))), match[1]);
     }
     const client = fs.readFileSync(path.join(root, 'app.js'), 'utf8');

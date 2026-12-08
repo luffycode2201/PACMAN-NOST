@@ -1,0 +1,22 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {createRoom,makePlayer,wireRoom}=require('./server');
+
+// A small DOM/canvas surface catches deferred-script ordering and startup errors.
+// This does not replace browser visual QA.
+test('all deployed scripts initialize, render, teach beginners, and exit cleanly',async()=>{
+ const elements=new Map(),listeners={},frames=[],requests=[];
+ const context2d=new Proxy({createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}})},{get:(o,k)=>k in o?o[k]:()=>{}});
+ function parseIds(html){for(const match of html.matchAll(/id="([^"]+)"/g))if(!elements.has(match[1]))elements.set(match[1],element(match[1]));}
+ function element(id){let html='';const classes=new Set();return {id,style:{},dataset:{},open:false,isConnected:true,textContent:'',classList:{add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c),toggle:(c,on)=>on?classes.add(c):classes.delete(c)},set innerHTML(value){html=value;parseIds(value);},get innerHTML(){return html;},addEventListener(name,fn){this['on'+name]=fn;},showModal(){this.open=true;},close(){this.open=false;},getContext:()=>context2d,getBoundingClientRect:()=>({width:1200,height:650,left:0,top:0}),appendChild(){},insertAdjacentHTML(_,html){parseIds(html);},setPointerCapture(){}};}
+ const html=fs.readFileSync('index.html','utf8');parseIds(html);const byClass=new Map();for(const match of html.matchAll(/class="([^"]+)"/g))for(const name of match[1].split(/\s+/))if(!byClass.has(name))byClass.set(name,element(name));
+ const modes=['solo','rival'].map(mode=>Object.assign(element(mode),{dataset:{mode}}));
+ const document={body:element('body'),querySelector:selector=>{const e=(selector.startsWith('.')?byClass:elements).get(selector.slice(1));if(!e)throw Error('Missing element '+selector);return e;},querySelectorAll:selector=>selector==='[data-mode]'?modes:[],createElement:()=>element('new'),addEventListener:(name,fn)=>listeners[name]=fn};
+ const local=new Map(),sandbox={document,console,Date,Math,URLSearchParams,AbortSignal,performance,devicePixelRatio:1,location:{search:'',href:'http://localhost/'},history:{replaceState(){}},navigator:{sendBeacon(){},clipboard:{writeText:async()=>{}}},localStorage:{getItem:k=>local.get(k)||null,setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)},setInterval:()=>1,clearInterval(){},setTimeout,clearTimeout,requestAnimationFrame:fn=>frames.push(fn),ResizeObserver:class{observe(){}},Path2D:class{roundRect(){}moveTo(){}lineTo(){}arc(){}},Image:class{},addEventListener(){},fetch:async(url,options)=>{requests.push({url,options});return {ok:true,status:200,json:async()=>({ok:true,serverTime:Date.now()})};}};
+ sandbox.window=sandbox;const context=vm.createContext(sandbox);
+ for(const match of html.matchAll(/<script defer src="\/([^"]+)"/g)){const file=match[1];if(file==='config.js')vm.runInContext('window.MUNCH_CONFIG={apiBaseUrl:""}',context);else vm.runInContext(fs.readFileSync(file,'utf8'),context,{filename:file});}
+ await Promise.resolve();assert.equal(frames.length,1);frames.shift()(1000);assert.equal(elements.get('timer').textContent,'02:00');
+ vm.runInContext('showGuide(0)',context);assert.ok(elements.get('modal').open);assert.match(elements.get('modalContent').innerHTML,/Hold WASD/);vm.runInContext('showGuide(2)',context);assert.match(elements.get('modalContent').innerHTML,/Press E/);
+ elements.get('modal').close();const room=createRoom('CLIENTSTART',Date.now(),'solo'),p=makePlayer(0,{name:'Player'},Date.now());room.players=[p];sandbox.packet=wireRoom(room,true);sandbox.identity={id:p.id,room:room.code,mode:'solo'};
+ vm.runInContext('session=identity;receive(packet);',context);frames.shift()(1100);
+ vm.runInContext('exitGame()',context);assert.equal(vm.runInContext('session',context),null);assert.equal(vm.runInContext('state',context),null);assert.ok(elements.get('exitButton').classList.contains('hidden'));assert.equal(elements.get('playOverlay').classList.contains('hidden'),false);assert.ok(requests.some(r=>r.url==='/api/leave'));
+});
