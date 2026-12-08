@@ -32,5 +32,5 @@ class GameConnection {
     throw Error(lastMessage+' You can retry or cancel below.');
   }
 }
-if(typeof module!=='undefined')module.exports={GameConnection};else{root.GameConnection=GameConnection;root.gameConnection=new GameConnection((root.MUNCH_CONFIG?.apiBaseUrl||'').replace(/\/$/,''));root.gameConnection.warm().catch(()=>{});}
+if(typeof module!=='undefined')module.exports={GameConnection};else{root.GameConnection=GameConnection;root.gameConnection=new GameConnection((root.MUNCH_CONFIG?.apiBaseUrl||'').replace(/\/$/,''));}
 })(typeof window!=='undefined'?window:globalThis);

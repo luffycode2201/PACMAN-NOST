@@ -3,6 +3,7 @@
 ## Hosting layout
 
 - **Vercel:** static game UI, built into `dist/` by `npm run build`.
+- **Solo Survival:** runs locally in the browser after the page loads. It makes no game-server join or streaming request, so Render cold starts cannot block solo play. `/?mode=solo` selects it directly.
 - **Persistent Node service:** `npm start`, serving the authoritative room simulation, HTTP inputs, and SSE streams. `render.yaml` supplies a Render Blueprint. A single Railway service or VPS can run the same command instead.
 
 The existing 60 Hz simulation and rooms live in one process. Do not deploy `server.js` as a Vercel Function or scale the game service to multiple instances: players could land in different room states. Vercel Functions have bounded execution lifetimes; streaming connections also need reconnect and shared-state handling. See [Vercel realtime guidance](https://vercel.com/i/websocket-vs-server-sent-events).

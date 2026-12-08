@@ -16,7 +16,7 @@ npm start
 
 Open http://localhost:3000. Use multiple browser tabs with the same room code to compete. To play across devices, connect to the same Wi-Fi and open `http://<host-computer-LAN-IP>:3000`. The host firewall may need to allow the Node server on the private network.
 
-Choose **Solo Survival** for the original 29 × 21, 90-second private arena. Choose **Crown Clash** for a 55 × 37 multiplayer district (3.34 times the map area), with a following camera and minimap. A Crown Clash lobby waits for two players before starting a 120-second round. Up to six players can compete. Invitations retain their game mode; a shared room cannot mix modes.
+Choose **Solo Survival** for the 29 × 21, 90-second private arena. Solo starts immediately on the device: no join request, health probe, live stream, or Render server is required. Its engine is the same shared game engine used by the multiplayer server, including hazards, powers, scoring, and round resets. Open `/?mode=solo` to go directly to solo mode. Choose **Crown Clash** for a 55 × 37 multiplayer district (3.34 times the map area), with a following camera and minimap. A Crown Clash lobby waits for two players before starting a 120-second round. Up to six players can compete. Invitations retain their game mode; a shared room cannot mix modes.
 
 ## Crown Clash rules
 
@@ -37,7 +37,7 @@ Shared power drops appear every 6.5 seconds (the first appears after 2.5 seconds
 
 Contracts reward surviving 45 seconds, clearing five laser lanes alive, and activating two collected powers. Each can be completed once per round. Surviving the full round earns a bonus. Coins and profile cosmetics remain saved in this browser. Open the profile button for the locker, contracts, help, and Club Pass preview.
 
-Real-time state is authoritative on the included dependency-free Node server, using server-sent events and HTTP input. Up to six players per room. Face photos are center-cropped to 128px, remain on the local server/browser, and are rendered as round avatars. Missions reward browser-local club coins. Profile and cosmetic inventory use localStorage. Premium Club Pass is a preview only, with no checkout.
+Multiplayer state is authoritative on the included dependency-free Node server, using server-sent events and HTTP input. Solo state runs in the browser without that connection. Up to six players per multiplayer room. Face photos are center-cropped to 128px and rendered as round avatars. Solo photos remain in the browser; multiplayer photos are sent to the game server and other room participants. Missions reward browser-local club coins. Profile and cosmetic inventory use localStorage. Premium Club Pass is a preview only, with no checkout.
 
 Run all checks with `npm test`. Build the Vercel frontend with `npm run build`.
 

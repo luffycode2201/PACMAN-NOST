@@ -2,11 +2,12 @@ const predictor=new MovementPredictor(),networkClock={ready:false,best:Infinity}
 let viewport={width:1,height:1},nextHUD=0,nextPanel=0,nextMini=0,coachMoved=false;
 const arenaCache={map:null,canvas:null};
 
-function sampleClock(serverTime,sentAt){const rtt=Date.now()-sentAt;if(rtt<networkClock.best+40){networkClock.best=Math.min(networkClock.best,rtt);const offset=serverTime+rtt/2-Date.now();clockOffset=networkClock.ready?clockOffset*.7+offset*.3:offset;networkClock.ready=true;}}
+function sampleClock(serverTime,sentAt){if(session?.local)return;const rtt=Date.now()-sentAt;if(rtt<networkClock.best+40){networkClock.best=Math.min(networkClock.best,rtt);const offset=serverTime+rtt/2-Date.now();clockOffset=networkClock.ready?clockOffset*.7+offset*.3:offset;networkClock.ready=true;}}
 function updatePrediction(dt,time,map){if(!state||!session||!predictor.player)return;const input=inputVector();if(input.some(n=>Math.abs(n)>.2))coachMoved=true;const point=predictor.update(map,dt,state.phase==='ended'?[0,0]:input,time);if(point)displayPlayers.set(session.id,{...point,fromX:point.x,fromY:point.y,targetX:point.x,targetY:point.y});}
 function pickupPosition(drop){const p=predictor.player;if(!p?.alive||p.inventory)return drop;const point=predictor.position(),distance=Math.hypot(point.x-drop.x,point.y-drop.y);if(distance>1.8||!clearPath(state.map,point.x,point.y,drop.x,drop.y))return drop;const pull=Math.max(0,1-distance/1.8)*.65;return {x:drop.x+(point.x-drop.x)*pull,y:drop.y+(point.y-drop.y)*pull};}
 
 async function joinArena(player,button){
+ if(player.mode==='solo'){startSoloGame(player);return;}
  cancelJoin();const controller=new AbortController();joinAbort=controller;const attempt=++joinAttempt,started=Date.now();let joined=null,stage='request';
  const signature=JSON.stringify(player);if(joinTicket?.signature!==signature)joinTicket={signature,id:crypto.randomUUID()};
  const feedback=$('#joinFeedback'),message=$('#joinMessage'),heading=$('#joinStage'),cancel=$('#cancelJoinButton');
@@ -80,7 +81,7 @@ function exitGame(){
 $('#exitButton').onclick=exitGame;
 
 function startConnectionStatus(){
- const update=()=>{const connection=gameConnection,label=$('#warmStatus');if(connection.status==='ready'){label.textContent='● Arena ready';if(!session)$('#connectionStatus').innerHTML='<i></i> ARENA ONLINE';}
+ const update=()=>{const connection=gameConnection,label=$('#warmStatus');if(selectedMode==='solo'){label.textContent='● Solo ready · no server needed';if(!session||session.local)$('#connectionStatus').textContent='SOLO · RUNS ON YOUR DEVICE';return;}if(connection.status==='ready'){label.textContent='● Multiplayer arena ready';if(!session)$('#connectionStatus').innerHTML='<i></i> ARENA ONLINE';}
  else if(connection.status==='waking'){const seconds=Math.floor((Date.now()-connection.started)/1000);label.textContent=seconds>5?`Waking the arena · ${seconds}s`:'Connecting to the arena…';if(!session)$('#connectionStatus').textContent=seconds>5?'WAKING THE ARENA…':'CONNECTING…';}
  else if(connection.status==='offline'){label.textContent='Arena is slow to respond. Press Play to retry.';if(!session)$('#connectionStatus').textContent='CONNECTION NEEDS A RETRY';}};
  update();setInterval(update,500);

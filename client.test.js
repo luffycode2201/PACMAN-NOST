@@ -19,8 +19,13 @@ test('all deployed scripts initialize, render, teach beginners, and exit cleanly
  elements.get('modal').close();const room=createRoom('CLIENTSTART',Date.now(),'solo'),p=makePlayer(0,{name:'Player'},Date.now());room.players=[p];sandbox.packet=wireRoom(room,true);sandbox.identity={id:p.id,room:room.code,mode:'solo'};
  vm.runInContext('session=identity;receive(packet);',context);frames.shift()(1100);
  vm.runInContext('exitGame()',context);assert.equal(vm.runInContext('session',context),null);assert.equal(vm.runInContext('state',context),null);assert.ok(elements.get('exitButton').classList.contains('hidden'));assert.equal(elements.get('playOverlay').classList.contains('hidden'),false);assert.ok(requests.some(r=>r.url==='/api/leave'));
- sandbox.joinResponse={id:p.id,room:room.code,mode:'solo',serverTime:Date.now()};sandbox.joinPacket=wireRoom(room,true);
+ const beforeSolo=requests.length;
  await vm.runInContext("gameConnection.promise=new Promise(()=>{});gameConnection.status='waking';chooseMode('solo');profileModal(true);$('#nameInput').value='Beginner';$('#roomInput').value='CLIENTSTART';$('#saveProfile').onclick();",context);
- assert.equal(elements.get('modal').open,false);assert.equal(vm.runInContext('session.id',context),p.id);assert.ok(requests.some(r=>r.url==='/api/join'));assert.equal(elements.get('exitButton').classList.contains('hidden'),false);
+ assert.equal(elements.get('modal').open,false);assert.equal(vm.runInContext('session.local',context),true);assert.equal(requests.length,beforeSolo);assert.equal(elements.get('exitButton').classList.contains('hidden'),false);
+ await vm.runInContext("api('move',{dir:[1,0],seq:1});",context);assert.equal(requests.length,beforeSolo);
  vm.runInContext('exitGame()',context);
+ assert.equal(requests.length,beforeSolo);assert.equal(vm.runInContext('GameEngine.rooms.size',context),0);
+ const rival=createRoom('CLIENTRIVAL',Date.now(),'rival'),rp=makePlayer(0,{name:'Beginner'},Date.now(),'rival');rival.players=[rp];sandbox.joinResponse={id:rp.id,room:rival.code,mode:'rival',serverTime:Date.now()};sandbox.joinPacket=wireRoom(rival,true);
+ await vm.runInContext("chooseMode('rival');profileModal(true);$('#nameInput').value='Beginner';$('#roomInput').value='CLIENTRIVAL';$('#saveProfile').onclick();",context);
+ assert.equal(elements.get('modal').open,false);assert.equal(vm.runInContext('session.id',context),rp.id);assert.ok(requests.some(r=>r.url==='/api/join'));vm.runInContext('exitGame()',context);
 });
