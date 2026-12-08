@@ -32,4 +32,15 @@ test('all deployed scripts initialize, render, teach beginners, and exit cleanly
  sandbox.joinResponse.snapshot=sandbox.joinPacket;sandbox.EventSource=class{constructor(){throw Error('Streaming blocked');}};
  await vm.runInContext("profileModal(true);$('#nameInput').value='Beginner';$('#roomInput').value='CLIENTRIVAL';$('#saveProfile').onclick();",context);
  assert.equal(elements.get('modal').open,false);assert.equal(vm.runInContext('session.id',context),rp.id);assert.equal(vm.runInContext('session.snapshot',context),undefined);assert.equal(vm.runInContext('state.players.length',context),1);assert.equal(elements.get('exitButton').classList.contains('hidden'),false);vm.runInContext('exitGame()',context);
+ // Exercise mobile gesture setup, actual touch handlers and synthesized music.
+ let fullscreenRequests=0,notes=0;sandbox.matchMedia=()=>({matches:true});document.documentElement={requestFullscreen:async()=>{fullscreenRequests++;}};
+ const node=()=>({frequency:{setValueAtTime(){}},gain:{value:0,setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(){}},connect(){},disconnect(){},start(){notes++;},stop(){}});
+ sandbox.AudioContext=class{constructor(){this.state='running';this.currentTime=0;this.destination={};}resume(){return Promise.resolve();}createOscillator(){return node();}createGain(){return node();}};
+ await vm.runInContext("chooseMode('solo');profileModal(true);$('#nameInput').value='Mobile';$('#roomInput').value='MOBILE';$('#saveProfile').onclick();",context);
+ assert.equal(fullscreenRequests,1);assert.ok(notes>0);assert.notEqual(vm.runInContext('musicTimer',context),null);assert.ok(elements.get('coach').classList.contains('hidden'));assert.ok(document.body.classList.contains('in-match'));
+ elements.get('touchPad').onpointerdown({pointerId:1,clientX:650,clientY:325});assert.equal(vm.runInContext('inputVector()[0]',context),1);elements.get('touchPad').onpointercancel();assert.equal(vm.runInContext('inputVector()[0]',context),0);
+ vm.runInContext('updateCamera({width:390,height:844},.016,state.map)',context);assert.ok(vm.runInContext('world.scale*state.map.length>=844',context));
+ elements.get('musicButton').onclick();assert.equal(local.get('munch-music'),'off');assert.equal(vm.runInContext('musicTimer',context),null);elements.get('musicButton').onclick();assert.notEqual(vm.runInContext('musicTimer',context),null);
+ document.hidden=true;listeners.visibilitychange();assert.equal(vm.runInContext('musicTimer',context),null);document.hidden=false;listeners.visibilitychange();assert.notEqual(vm.runInContext('musicTimer',context),null);
+ vm.runInContext('exitGame()',context);assert.equal(vm.runInContext('musicTimer',context),null);assert.equal(document.body.classList.contains('in-match'),false);
 });

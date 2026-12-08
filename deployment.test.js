@@ -30,7 +30,7 @@ test('frontend build includes public assets and configuration, never server file
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'munch-build-'));
   try {
     build(root, { VERCEL: '1', GAME_SERVER_URL: 'https://game.example.com', PRIVATE_TOKEN: 'do-not-publish' });
-    assert.deepEqual(fs.readdirSync(root).sort(), ['app.js', 'config.js', 'connection.js', 'engine.js', 'experience.js', 'favicon.svg', 'index.html', 'input.js', 'netcode.js', 'refresh.css', 'rival.js', 'shared.js', 'solo.js', 'style.css']);
+    assert.deepEqual(fs.readdirSync(root).sort(), ['app.js', 'config.js', 'connection.js', 'engine.js', 'experience.js', 'favicon.svg', 'index.html', 'input.js', 'mobile.css', 'mobile.js', 'netcode.js', 'refresh.css', 'rival.js', 'shared.js', 'solo.js', 'style.css']);
     const config = fs.readFileSync(path.join(root, 'config.js'), 'utf8');
     assert.match(config, /https:\/\/game.example.com/);
     assert.ok(!config.includes('do-not-publish'));

@@ -34,7 +34,7 @@ root.localAction=function(action,data={}){if(action==='leave'){root.stopSoloGame
 root.startSoloGame=function(player){
  root.stopSoloGame();cancelJoin();events?.close();events=null;predictor.reset();displayPlayers.clear();seenDrops.clear();lastHP=3;lastInventory=null;coachMoved=false;roundShown='';inputSequence=0;lastInput='0,0';lastSent=0;
  run=new SoloRun(player);session=run.session;clockOffset=0;networkClock.ready=false;networkClock.best=Infinity;joinTicket=null;
- receive(run.snapshot());document.body.classList.add('in-match');$('#exitButton').classList.remove('hidden');$('#playOverlay').classList.add('hidden');$('#roundOverlay').classList.add('hidden');$('#modal').close();$('#roomCode').textContent='SOLO · LOCAL';$('#connectionStatus').textContent='SOLO · RUNNING ON YOUR DEVICE';
+ receive(run.snapshot());beginGameExperience();$('#exitButton').classList.remove('hidden');$('#playOverlay').classList.add('hidden');$('#roundOverlay').classList.add('hidden');$('#modal').close();$('#roomCode').textContent='SOLO · LOCAL';$('#connectionStatus').textContent='SOLO · RUNNING ON YOUR DEVICE';
  lastTick=performance.now();ticks=0;timer=setInterval(()=>{if(!run)return;const current=performance.now(),dt=Math.min(.05,(current-lastTick)/1000);lastTick=current;run.step(dt);if(++ticks%3===0)receive(run.snapshot());},1000/60);
  toast('Solo is ready. Hold WASD or arrows to move.');return session;
 };

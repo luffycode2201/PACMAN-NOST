@@ -1,0 +1,12 @@
+Munch Club procedural soundtrack
+
+The original note sequence and synthesis arrangement in mobile.js were created
+for this game. The soundtrack uses oscillators only: no recordings, samples,
+third-party compositions, or external audio services.
+
+To the extent any copyright rights apply to this original soundtrack, it is
+dedicated to the public domain under CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+This dedication covers the soundtrack composition and generated audio. It does
+not change the license of the rest of the game or any third-party assets.
