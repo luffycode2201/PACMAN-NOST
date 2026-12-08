@@ -32,5 +32,41 @@ class GameConnection {
     throw Error(lastMessage+' You can retry or cancel below.');
   }
 }
-if(typeof module!=='undefined')module.exports={GameConnection};else{root.GameConnection=GameConnection;root.gameConnection=new GameConnection((root.MUNCH_CONFIG?.apiBaseUrl||'').replace(/\/$/,''));}
+// Streaming is the fast path. Full HTTP snapshots keep the same shared game
+// playable when a proxy buffers SSE, or a browser cannot open EventSource.
+class LiveRoomConnection {
+  constructor(url,identity,{onSnapshot,onStatus=()=>{},fetcher=globalThis.fetch,Source=root.EventSource,interval=250,staleAfter=1500}={}){
+    Object.assign(this,{url,identity,onSnapshot,onStatus,fetcher,Source,interval,staleAfter});this.closed=false;this.lastStream=0;this.latest=-Infinity;this.controller=new AbortController();
+  }
+  start(initial){
+    this.ready=new Promise((resolve,reject)=>{this.resolve=resolve;this.reject=reject;});
+    this.timeout=setTimeout(()=>this.fail(Error('The arena did not respond. Please retry joining.')),20000);
+    if(initial)this.accept(initial);
+    try{if(this.Source){this.source=new this.Source(this.url+`/api/events?room=${encodeURIComponent(this.identity.room)}&id=${encodeURIComponent(this.identity.id)}&protocol=2`);
+      this.source.onmessage=e=>{if(this.closed)return;try{const packet=JSON.parse(e.data);this.accept(packet);this.lastStream=Date.now();this.onStatus('live');}catch{this.lastStream=0;}};
+      this.source.onerror=()=>{if(!this.closed){this.lastStream=0;this.onStatus('reconnecting');}};
+    }}catch{this.source=null;}
+    this.poll();return this.ready;
+  }
+  accept(packet){
+    if(this.closed||!Array.isArray(packet?.players)||packet.code!==this.identity.room||!packet.players.some(p=>p.id===this.identity.id))return;
+    if(!this.loaded&&!packet.map)return;
+    if(packet.serverTime<this.latest)return;
+    this.onSnapshot(packet);this.latest=packet.serverTime;
+    if(!this.loaded){this.loaded=true;clearTimeout(this.timeout);this.resolve();}
+  }
+  async poll(){
+    if(this.closed)return;
+    if(!this.lastStream||Date.now()-this.lastStream>this.staleAfter){try{
+      const response=await this.fetcher(this.url+'/api/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(this.identity),signal:AbortSignal.any([this.controller.signal,AbortSignal.timeout(8000)])});
+      if(!response.ok)throw Error('Room unavailable');
+      const packet=await response.json();
+      if(!this.closed&&(!this.lastStream||Date.now()-this.lastStream>this.staleAfter)){this.accept(packet);this.onStatus('fallback');}
+    }catch{if(!this.closed)this.onStatus('reconnecting');}}
+    if(!this.closed)this.timer=setTimeout(()=>this.poll(),this.interval);
+  }
+  fail(error){this.reject(error);this.close();}
+  close(){if(this.closed)return;this.closed=true;clearTimeout(this.timeout);clearTimeout(this.timer);this.controller.abort();this.source?.close();if(!this.loaded)this.reject(Object.assign(Error('Joining cancelled.'),{name:'AbortError'}));}
+}
+if(typeof module!=='undefined')module.exports={GameConnection,LiveRoomConnection};else{root.GameConnection=GameConnection;root.LiveRoomConnection=LiveRoomConnection;root.gameConnection=new GameConnection((root.MUNCH_CONFIG?.apiBaseUrl||'').replace(/\/$/,''));}
 })(typeof window!=='undefined'?window:globalThis);

@@ -28,4 +28,8 @@ test('all deployed scripts initialize, render, teach beginners, and exit cleanly
  const rival=createRoom('CLIENTRIVAL',Date.now(),'rival'),rp=makePlayer(0,{name:'Beginner'},Date.now(),'rival');rival.players=[rp];sandbox.joinResponse={id:rp.id,room:rival.code,mode:'rival',serverTime:Date.now()};sandbox.joinPacket=wireRoom(rival,true);
  await vm.runInContext("chooseMode('rival');profileModal(true);$('#nameInput').value='Beginner';$('#roomInput').value='CLIENTRIVAL';$('#saveProfile').onclick();",context);
  assert.equal(elements.get('modal').open,false);assert.equal(vm.runInContext('session.id',context),rp.id);assert.ok(requests.some(r=>r.url==='/api/join'));vm.runInContext('exitGame()',context);
+ // A blocked live stream must not leave an accepted join in its loading dialog.
+ sandbox.joinResponse.snapshot=sandbox.joinPacket;sandbox.EventSource=class{constructor(){throw Error('Streaming blocked');}};
+ await vm.runInContext("profileModal(true);$('#nameInput').value='Beginner';$('#roomInput').value='CLIENTRIVAL';$('#saveProfile').onclick();",context);
+ assert.equal(elements.get('modal').open,false);assert.equal(vm.runInContext('session.id',context),rp.id);assert.equal(vm.runInContext('session.snapshot',context),undefined);assert.equal(vm.runInContext('state.players.length',context),1);assert.equal(elements.get('exitButton').classList.contains('hidden'),false);vm.runInContext('exitGame()',context);
 });

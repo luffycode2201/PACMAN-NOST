@@ -23,22 +23,15 @@ async function joinArena(player,button){
   joined=await gameConnection.join({...player,requestId:joinTicket.id},{signal:controller.signal});
   if(attempt!==joinAttempt||controller.signal.aborted)throw Object.assign(Error('Joining cancelled.'),{name:'AbortError'});
   if(joined.serverTime&&Date.now()-started<2000)sampleClock(joined.serverTime,started);
-  session=joined;stage='stream';update();events?.close();
-  await new Promise((resolve,reject)=>{
-   const source=events=new EventSource(apiUrl(`/api/events?room=${encodeURIComponent(joined.room)}&id=${encodeURIComponent(joined.id)}&protocol=2`));let received=false;
-   const timeout=setTimeout(()=>fail(Error('The live connection did not open. Please retry joining.')),20000);
-   const cleanup=()=>{clearTimeout(timeout);controller.signal.removeEventListener('abort',aborted);};
-   const fail=error=>{cleanup();source.close();reject(error);};
-   const aborted=()=>fail(Object.assign(Error('Joining cancelled.'),{name:'AbortError'}));controller.signal.addEventListener('abort',aborted,{once:true});
-   source.onmessage=e=>{if(attempt!==joinAttempt)return;try{receive(JSON.parse(e.data));}catch{return fail(Error('The arena could not load. Please retry joining.'));}if(!received&&state?.players.some(p=>p.id===joined.id)){received=true;cleanup();resolve();}};
-   source.onopen=()=>$('#connectionStatus').innerHTML='<i></i> LIVE ROOM CONNECTED';
-   source.onerror=()=>{if(!received)return fail(Error('The live connection failed. Please retry joining.'));$('#connectionStatus').textContent='RECONNECTING…';releaseInput();};
-  });
+  const {snapshot,...identity}=joined;session=identity;stage='stream';update();events?.close();
+  const live=events=new LiveRoomConnection(apiBase,identity,{onSnapshot:packet=>{if(attempt===joinAttempt)receive(packet);},onStatus:status=>{if(attempt!==joinAttempt)return;$('#connectionStatus').textContent=status==='live'?'LIVE ROOM CONNECTED':status==='fallback'?'LIVE ROOM · COMPATIBILITY CONNECTION':'RECONNECTING…';}});
+  const aborted=()=>live.close();controller.signal.addEventListener('abort',aborted,{once:true});
+  try{await live.start(snapshot);}finally{controller.signal.removeEventListener('abort',aborted);}
   if(attempt!==joinAttempt||controller.signal.aborted)throw Object.assign(Error('Joining cancelled.'),{name:'AbortError'});
   document.body.classList.add('in-match');$('#exitButton').classList.remove('hidden');$('#playOverlay').classList.add('hidden');$('#modal').close();$('#roomCode').textContent=session.room;roundShown='';joinTicket=null;
   toast('Hold WASD / arrows to move. Space: burst. E: use a drop.');
  }catch(error){
-  if(joined){events?.close();if(session?.id===joined.id){session=null;state=null;predictor.reset();displayPlayers.clear();}api('leave',joined).catch(()=>{});}
+  if(joined){events?.close();if(session?.id===joined.id){session=null;state=null;predictor.reset();displayPlayers.clear();}api('leave',{id:joined.id,room:joined.room}).catch(()=>{});}
   if(error.name!=='AbortError'&&!controller.signal.aborted&&attempt===joinAttempt){heading.textContent='Unable to join yet';message.textContent=error.message;toast(error.message);}
   if(button.isConnected){button.disabled=false;button.textContent='TRY AGAIN';}
  }finally{clearInterval(waiting);if(joinAbort===controller)joinAbort=null;}

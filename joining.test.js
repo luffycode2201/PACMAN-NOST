@@ -1,9 +1,41 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {GameConnection}=require('./connection');
+const {GameConnection,LiveRoomConnection}=require('./connection');
 const {server,createRoom,stepRoom,publicRoom}=require('./server');
 
 const session={id:'player-id',room:'ROOM',mode:'rival'};
+
+test('a joined room opens immediately and keeps updating without EventSource',async()=>{
+ const packets=[],statuses=[];let calls=0;
+ const initial={code:'ROOM',serverTime:1,map:[[0]],players:[{id:'player-id',x:1}]};
+ const live=new LiveRoomConnection('',session,{Source:null,interval:5,onSnapshot:p=>packets.push(p),onStatus:s=>statuses.push(s),fetcher:async()=>{calls++;return {ok:true,json:async()=>({...initial,serverTime:2,players:[{id:'player-id',x:2}]})};}});
+ try{await live.start(initial);assert.equal(packets[0],initial);await new Promise(resolve=>setTimeout(resolve,20));assert.ok(calls>0);assert.equal(packets.at(-1).players[0].x,2);assert.ok(statuses.includes('fallback'));}
+ finally{live.close();}const stopped=calls;await new Promise(resolve=>setTimeout(resolve,20));assert.equal(calls,stopped);
+});
+
+test('stream failure uses HTTP, ignores older snapshots, and exit aborts in-flight updates',async()=>{
+ let source,aborted=false,calls=0;
+ class Source{constructor(){source=this;}close(){this.closed=true;}}
+ const packets=[],initial={code:'ROOM',serverTime:10,map:[[0]],players:[{id:'player-id'}]};
+ const live=new LiveRoomConnection('',session,{Source,interval:5,staleAfter:10,onSnapshot:p=>packets.push(p),fetcher:async(_,options)=>{calls++;if(calls===1)return {ok:true,json:async()=>({...initial,serverTime:5})};return new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>{aborted=true;reject(Error('aborted'));},{once:true}));}});
+ await live.start(initial);source.onerror();await new Promise(resolve=>setTimeout(resolve,20));assert.equal(packets.length,1);assert.ok(calls>=2);live.close();assert.ok(aborted);assert.ok(source.closed);
+ source.onmessage({data:JSON.stringify({...initial,serverTime:20})});assert.equal(packets.length,1);
+});
+
+test('Crown Clash players share a live arena using HTTP alone',async()=>{
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base=`http://127.0.0.1:${server.address().port}`;
+ const post=async(route,data)=>{const response=await fetch(base+'/api/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});assert.equal(response.status,200);return response.json();};
+ try{
+  const a=await post('join',{name:'First',room:'POLLROOM',mode:'rival'}),b=await post('join',{name:'Second',room:'POLLROOM',mode:'rival'});
+  assert.ok(a.snapshot.map);assert.equal(a.snapshot.players[0].id,a.id);assert.equal(a.snapshot.players[0].joinRequestId,undefined);
+  const {snapshot,...identity}=a;
+  await new Promise(resolve=>setTimeout(resolve,80));const first=await post('state',identity);assert.equal(first.phase,'live');assert.equal(first.players.length,2);
+  await post('move',{...identity,dir:[1,0],seq:1});await new Promise(resolve=>setTimeout(resolve,150));
+  const moved=await post('state',{id:b.id,room:b.room});assert.ok(moved.players.find(p=>p.id===a.id).x>first.players.find(p=>p.id===a.id).x);
+  const current=await post('state',identity);assert.equal(current.full,true);assert.ok(current.map);assert.ok(current.pellets);assert.equal(current.players[0].stream,undefined);
+  await post('leave',identity);const remaining=await post('state',{id:b.id,room:b.room});assert.equal(remaining.players.length,1);
+ }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+});
 test('joining succeeds even when the background health request never completes',async()=>{
  const requests=[];const connection=new GameConnection('',async(url,options)=>{requests.push(url);if(url.endsWith('/health'))return new Promise(()=>{});return {ok:true,status:200,json:async()=>session};});
  connection.warm().catch(()=>{});const joined=await connection.join({room:'ROOM',requestId:'test-request-0001'});
