@@ -41,7 +41,8 @@ test('frontend build includes public assets and configuration, never server file
     }
     const client = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
     assert.match(client, /fetch\(apiUrl\(/);
-    assert.match(client, /new EventSource\(apiUrl\(/);
+    const experience = fs.readFileSync(path.join(root, 'experience.js'), 'utf8');
+    assert.match(experience, /new EventSource\(apiUrl\(/);
     assert.match(client, /sendBeacon\(apiUrl\(/);
   } finally {
     assert.equal(path.dirname(path.resolve(root)), path.resolve(os.tmpdir()));

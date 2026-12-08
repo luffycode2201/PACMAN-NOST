@@ -6,7 +6,7 @@ The Flow update adds faster acceleration and movement, immediate local input pre
 
 Use **How to play** for four short beginner lessons. Contextual hints explain movement, automatic pickups, powers, crown capture, and laser warnings during play. **Exit game** in the top bar or **Escape** leaves your room and returns to the start screen; other players continue their match. Players can move around the multiplayer lobby while waiting for a rival.
 
-The UI uses system fonts and deferred scripts. Server wake-up begins when the page loads; joining waits with a visible progress message and retry support. A Render Free instance may still need about a minute to wake after inactivity. This cannot be removed by frontend optimization; an always-on hosting instance avoids that hosting delay.
+The UI uses system fonts and deferred scripts. Server wake-up begins when the page loads, but the actual join request does not wait for that health probe. Joining tolerates a sleeping service, safely retries with the same request id, and offers progress, retry, and cancellation. The arena opens only after its first live state arrives. Unconnected join slots expire after 30 seconds. A Render Free instance may still need about a minute to wake after inactivity; an always-on hosting instance avoids that provider delay.
 
 Run with Node.js 22:
 

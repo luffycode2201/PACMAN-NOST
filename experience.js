@@ -6,6 +6,43 @@ function sampleClock(serverTime,sentAt){const rtt=Date.now()-sentAt;if(rtt<netwo
 function updatePrediction(dt,time,map){if(!state||!session||!predictor.player)return;const input=inputVector();if(input.some(n=>Math.abs(n)>.2))coachMoved=true;const point=predictor.update(map,dt,state.phase==='ended'?[0,0]:input,time);if(point)displayPlayers.set(session.id,{...point,fromX:point.x,fromY:point.y,targetX:point.x,targetY:point.y});}
 function pickupPosition(drop){const p=predictor.player;if(!p?.alive||p.inventory)return drop;const point=predictor.position(),distance=Math.hypot(point.x-drop.x,point.y-drop.y);if(distance>1.8||!clearPath(state.map,point.x,point.y,drop.x,drop.y))return drop;const pull=Math.max(0,1-distance/1.8)*.65;return {x:drop.x+(point.x-drop.x)*pull,y:drop.y+(point.y-drop.y)*pull};}
 
+async function joinArena(player,button){
+ cancelJoin();const controller=new AbortController();joinAbort=controller;const attempt=++joinAttempt,started=Date.now();let joined=null,stage='request';
+ const signature=JSON.stringify(player);if(joinTicket?.signature!==signature)joinTicket={signature,id:crypto.randomUUID()};
+ const feedback=$('#joinFeedback'),message=$('#joinMessage'),heading=$('#joinStage'),cancel=$('#cancelJoinButton');
+ feedback.classList.remove('hidden');cancel.classList.remove('hidden');button.disabled=true;
+ cancel.onclick=()=>{cancelJoin();$('#modal').close();};
+ const update=()=>{const seconds=Math.floor((Date.now()-started)/1000);if(!button.isConnected)return;
+  button.textContent=stage==='stream'?'OPENING LIVE ROOM…':`CONNECTING · ${seconds}s`;
+  heading.textContent=stage==='stream'?'Your place is reserved. Opening the arena.':seconds<10?'Connecting directly to your room…':'The server is starting up…';
+  message.textContent=stage==='stream'?'Waiting for the first live game update.':seconds<10?'You can cancel at any time.': 'Free hosting can take around a minute to wake. Keep this open, or cancel and try again shortly.';
+ };
+ update();const waiting=setInterval(update,500);
+ try{
+  joined=await gameConnection.join({...player,requestId:joinTicket.id},{signal:controller.signal});
+  if(attempt!==joinAttempt||controller.signal.aborted)throw Object.assign(Error('Joining cancelled.'),{name:'AbortError'});
+  if(joined.serverTime&&Date.now()-started<2000)sampleClock(joined.serverTime,started);
+  session=joined;stage='stream';update();events?.close();
+  await new Promise((resolve,reject)=>{
+   const source=events=new EventSource(apiUrl(`/api/events?room=${encodeURIComponent(joined.room)}&id=${encodeURIComponent(joined.id)}&protocol=2`));let received=false;
+   const timeout=setTimeout(()=>fail(Error('The live connection did not open. Please retry joining.')),20000);
+   const cleanup=()=>{clearTimeout(timeout);controller.signal.removeEventListener('abort',aborted);};
+   const fail=error=>{cleanup();source.close();reject(error);};
+   const aborted=()=>fail(Object.assign(Error('Joining cancelled.'),{name:'AbortError'}));controller.signal.addEventListener('abort',aborted,{once:true});
+   source.onmessage=e=>{if(attempt!==joinAttempt)return;try{receive(JSON.parse(e.data));}catch{return fail(Error('The arena could not load. Please retry joining.'));}if(!received&&state?.players.some(p=>p.id===joined.id)){received=true;cleanup();resolve();}};
+   source.onopen=()=>$('#connectionStatus').innerHTML='<i></i> LIVE ROOM CONNECTED';
+   source.onerror=()=>{if(!received)return fail(Error('The live connection failed. Please retry joining.'));$('#connectionStatus').textContent='RECONNECTING…';releaseInput();};
+  });
+  if(attempt!==joinAttempt||controller.signal.aborted)throw Object.assign(Error('Joining cancelled.'),{name:'AbortError'});
+  document.body.classList.add('in-match');$('#exitButton').classList.remove('hidden');$('#playOverlay').classList.add('hidden');$('#modal').close();$('#roomCode').textContent=session.room;roundShown='';joinTicket=null;
+  toast('Hold WASD / arrows to move. Space: burst. E: use a drop.');
+ }catch(error){
+  if(joined){events?.close();if(session?.id===joined.id){session=null;state=null;predictor.reset();displayPlayers.clear();}api('leave',joined).catch(()=>{});}
+  if(error.name!=='AbortError'&&!controller.signal.aborted&&attempt===joinAttempt){heading.textContent='Unable to join yet';message.textContent=error.message;toast(error.message);}
+  if(button.isConnected){button.disabled=false;button.textContent='TRY AGAIN';}
+ }finally{clearInterval(waiting);if(joinAbort===controller)joinAbort=null;}
+}
+
 function cacheArena(map){
  const unit=36,w=map[0].length,h=map.length,c=document.createElement('canvas');c.width=w*unit;c.height=h*unit;
  const paint=c.getContext('2d');paint.scale(unit,unit);paint.fillStyle='#0d191e';paint.fillRect(0,0,w,h);
@@ -37,7 +74,7 @@ function drawArena(map,time){
 }
 
 function exitGame(){
- const departed=session;joinAttempt++;session=null;document.body.classList.remove('in-match');events?.close();events=null;releaseInput();inputSequence=0;lastInput='0,0';lastSent=0;predictor.reset();displayPlayers.clear();state=null;camera.x=camera.y=null;arenaCache.map=null;lastHP=3;lastInventory=null;coachMoved=false;roundShown='';
+ const departed=session;cancelJoin();session=null;document.body.classList.remove('in-match');events?.close();events=null;releaseInput();inputSequence=0;lastInput='0,0';lastSent=0;predictor.reset();displayPlayers.clear();state=null;camera.x=camera.y=null;arenaCache.map=null;lastHP=3;lastInventory=null;coachMoved=false;roundShown='';
  $('#modal').close();$('#exitButton').classList.add('hidden');$('#coach').classList.add('hidden');$('#playOverlay').classList.remove('hidden');$('#roundOverlay').classList.add('hidden');$('#hazardAlert').classList.add('hidden');$('#squadList').innerHTML='<p>Invite your friends to a shared room.<br>Your next match starts here.</p>';$('#aliveCount').textContent='0 / 6';$('#health').textContent='♡ ♡ ♡';$('#score').textContent='0000';$('#combatFeed').innerHTML='';$('#playerStatus').textContent='You left the room. Ready when you are.';chooseMode(selectedMode);if(departed)api('leave',departed).catch(()=>{});toast('You left the match. The other players can keep going.');
 }
 $('#exitButton').onclick=exitGame;

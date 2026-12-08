@@ -42,7 +42,7 @@ API input, SSE streams, and leave beacons connect directly to the game-service H
 
 If the API returns 403, correct `ALLOWED_ORIGINS`. If it returns 404 or HTML, check the service URL and deployment. A connection error means the service is unreachable or CORS is blocking the frontend. Refresh and rejoin after a server deploy/restart: rooms currently reset on restart.
 
-The frontend now begins server warm-up as soon as the page opens. Joining shares that request and displays elapsed wake-up time, retrying for up to roughly 75 seconds. This handles a sleeping free-tier instance more clearly, but it does not eliminate the provider’s cold start. An always-on service is needed for consistently fast first joins. Gameplay uses immediate local movement prediction with server reconciliation; protocol 2 streams omit unchanged maps and avatars to reduce traffic. Legacy streams are still accepted during deployment.
+The frontend begins an optional health warm-up as soon as the page opens. Joining sends its own request immediately, without waiting for that probe, and tolerates startup delays for up to roughly 95 seconds. Each retry reuses an idempotency key to prevent duplicate player slots. Cancel stops the request, and the game opens only after receiving its first live snapshot. Slots that never connect expire after 30 seconds. This handles sleeping free-tier instances, but it does not eliminate the provider’s cold start: an always-on service is needed for consistently fast first joins. Gameplay uses immediate local movement prediction with server reconciliation; protocol 2 streams omit unchanged maps and avatars to reduce traffic. Legacy streams remain supported during deployment.
 
 ## Local development and checks
 
