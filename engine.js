@@ -1,9 +1,9 @@
 (function(root){
-const {makeMap,spawns,getSpawns,movePlayer,powers,canOccupy,rankPlayers,pelletAt,segmentDistance,clearPath}=typeof module!=='undefined'?require('./shared'):root;
+const {makeMap,spawns,getSpawns,normalizeShape,movePlayer,powers,canOccupy,rankPlayers,pelletAt,segmentDistance,clearPath}=typeof module!=='undefined'?require('./shared'):root;
 const crypto=typeof module!=='undefined'?require('node:crypto'):{randomUUID:()=>root.crypto?.randomUUID?root.crypto.randomUUID():'solo-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)};
 const rooms=new Map(),colors=['#d6ff42','#bda4ff','#ff8baf','#69e4ec','#ffbd6b','#7ee6a0'];
-function createRoom(code,now=Date.now(),mode='solo'){const map=makeMap(mode),pellets={};map.forEach((row,y)=>row.forEach((v,x)=>{if(!v&&pelletAt(x,y))pellets[`${x},${y}`]=1}));const r={code,mode,width:map[0].length,height:map.length,map,pellets,players:[],started:now,ends:now+(mode==='rival'?120000:90000),round:1,monsters:[],nextMonster:now+12000,monsterWave:null,drops:[],nextDrop:now+2500,nextHazard:now+5000,hazards:[],phase:mode==='rival'?'lobby':'live',serverTime:now,events:[],crown:mode==='rival'?{x:27.5,y:18.5,holder:null,capturing:null,progress:0,lockedUntil:now+4000}:null};r.pendingPellets=[];r.needsFull=true;for(const [x,y]of getSpawns(mode))pellets[`${x},${y}`]=1;rooms.set(code,r);return r;}
-function makePlayer(i,data,now=Date.now(),mode='solo'){const spawn=getSpawns(mode)[i];return {id:crypto.randomUUID(),name:String(data.name||'Muncher').slice(0,18),avatar:/^data:image\/(png|jpeg|webp);base64,/.test(data.avatar)?data.avatar:'',color:colors[i],x:spawn[0]+.5,y:spawn[1]+.5,vx:0,vy:0,input:[0,0],score:0,coins:0,hp:3,alive:true,inventory:null,active:null,collected:0,used:0,dodged:0,invulnerableUntil:now+2500,dashReady:0,dashUntil:0,survived:0,tags:0,steals:0,captures:0,crownMs:0,tagReady:0,dashHit:false,knockX:0,knockY:0,stunUntil:0,crownScore:0,monsterEscapes:0,monstersBanished:0,inputSeq:0};}
+function createRoom(code,now=Date.now(),mode='solo'){const map=makeMap(mode),pellets={};map.forEach((row,y)=>row.forEach((v,x)=>{if(!v&&pelletAt(x,y))pellets[`${x},${y}`]=1}));const r={code,mode,width:map[0].length,height:map.length,map,pellets,players:[],started:now,ends:now+(mode==='rival'?120000:90000),round:1,treasures:[],nextTreasure:now+4000,monsters:[],nextMonster:now+12000,monsterWave:null,drops:[],nextDrop:now+2500,nextHazard:now+5000,hazards:[],phase:mode==='rival'?'lobby':'live',serverTime:now,events:[],crown:mode==='rival'?{x:27.5,y:18.5,holder:null,capturing:null,progress:0,lockedUntil:now+4000}:null};r.pendingPellets=[];r.needsFull=true;for(const [x,y]of getSpawns(mode))pellets[`${x},${y}`]=1;rooms.set(code,r);return r;}
+function makePlayer(i,data,now=Date.now(),mode='solo'){const spawn=getSpawns(mode)[i];return {id:crypto.randomUUID(),name:String(data.name||'Muncher').slice(0,18),shape:normalizeShape(data.shape),avatar:/^data:image\/(png|jpeg|webp);base64,/.test(data.avatar)?data.avatar:'',color:colors[i],x:spawn[0]+.5,y:spawn[1]+.5,vx:0,vy:0,input:[0,0],score:0,coins:0,treasuresFound:0,bestStreak:0,pickupStreak:0,streakUntil:0,distanceTravelled:0,hp:3,alive:true,inventory:null,active:null,collected:0,used:0,dodged:0,invulnerableUntil:now+2500,dashReady:0,dashUntil:0,survived:0,tags:0,steals:0,captures:0,crownMs:0,tagReady:0,dashHit:false,knockX:0,knockY:0,stunUntil:0,crownScore:0,monsterEscapes:0,monstersBanished:0,inputSeq:0};}
 function spawnDrop(r,now){if(r.drops.length>=2)return;const free=[];for(let y=2;y<r.height-2;y++)for(let x=2;x<r.width-2;x++)if(!r.map[y][x]&&!r.drops.some(d=>Math.hypot(d.x-x-.5,d.y-y-.5)<3)&& (r.mode!=='rival'||r.players.some(p=>p.alive&&Math.hypot(p.x-x-.5,p.y-y-.5)<15)))free.push([x+.5,y+.5]);const pos=free[Math.floor(Math.random()*free.length)];if(pos)r.drops.push({id:crypto.randomUUID(),type:Object.keys(powers)[Math.floor(Math.random()*3)],x:pos[0],y:pos[1],expires:now+10000});}
 function addHazard(r,now){const wave=Math.floor((now-r.started)/9000),count=Math.min(3,1+Math.floor(wave/3)),alive=r.players.filter(p=>p.alive);for(let i=0;i<count;i++){const axis=(wave+i)%2?'x':'y',max=axis==='x'?r.width-2:r.height-2,target=alive[Math.floor(Math.random()*alive.length)];const line=target&&Math.random()<.75?Math.floor(target[axis]):2+Math.floor(Math.random()*(max-2));r.hazards.push({id:crypto.randomUUID(),axis,line:line+.5,warnAt:now,activeAt:now+2400,ends:now+5000});}}
 function event(r,now,type,actor,target,extra={}){r.events.push({id:crypto.randomUUID(),at:now,type,actor:actor?.id,target:target?.id,x:target?.x??actor?.x,y:target?.y??actor?.y,...extra});r.events=r.events.slice(-8);}
@@ -57,21 +57,42 @@ function stepMonsters(r,dt,now){
  }
  r.monsters=r.monsters.filter(m=>m.expires>now);
 }
+function collectCoins(p,amount,points,now){p.coins+=amount;p.score+=points;p.pickupStreak=now<=p.streakUntil?p.pickupStreak+1:1;p.streakUntil=now+2500;p.bestStreak=Math.max(p.bestStreak,p.pickupStreak);if(p.pickupStreak%8===0)p.score+=100;}
+function spawnTreasureTrail(r,now){
+ r.treasures??=[];const cap=r.mode==='rival'?42:18;
+ for(const p of r.players.filter(p=>p.alive)){
+  if(r.treasures.length>=cap)break;
+  const occupied=new Set(r.treasures.map(t=>Math.floor(t.x)+','+Math.floor(t.y))),choices=[];for(let y=1;y<r.height-1;y++)for(let x=1;x<r.width-1;x++){const d=Math.hypot(x+.5-p.x,y+.5-p.y);if(!r.map[y][x]&&!occupied.has(x+','+y)&&d>=2&&d<=5&&clearPath(r.map,p.x,p.y,x+.5,y+.5))choices.push([x,y]);}
+  let cell=choices[Math.floor(Math.random()*choices.length)];if(!cell)continue;const trail=[],visited=occupied;
+  for(let i=0;i<7&&r.treasures.length+trail.length<cap;i++){
+   const [x,y]=cell,key=x+','+y;if(visited.has(key))break;visited.add(key);trail.push({id:crypto.randomUUID(),x:x+.5,y:y+.5,type:'coin',value:3,expires:now+12000});
+   const next=[[x+1,y],[x-1,y],[x,y+1],[x,y-1]].filter(([nx,ny])=>r.map[ny]?.[nx]===0&&!visited.has(nx+','+ny));if(!next.length)break;cell=next[Math.floor(Math.random()*next.length)];
+  }
+  if(trail.length){Object.assign(trail[trail.length-1],{type:'relic',value:12});r.treasures.push(...trail);}
+ }
+}
+function stepTreasures(r,now){
+ r.treasures??=[];r.treasures=r.treasures.filter(t=>t.expires>now);
+ if(now>=r.nextTreasure){spawnTreasureTrail(r,now);r.nextTreasure=now+9000;}
+ for(const p of r.players){if(!p.alive)continue;const reach=activeType(p,now)==='titan'?2.1:1.05;
+  r.treasures=r.treasures.filter(t=>{if(Math.hypot(p.x-t.x,p.y-t.y)>reach||!clearPath(r.map,p.x,p.y,t.x,t.y))return true;collectCoins(p,t.value,t.type==='relic'?150:30,now);if(t.type==='relic')p.treasuresFound++;return false;});
+ }
+}
 function stepRoom(r,dt,now){r.serverTime=now;r.players=r.players.filter(p=>!p.disconnected||now-p.disconnected<30000);
  if(r.phase==='ended'){if(now>=r.restartAt){const fresh=createRoom(r.code,now,r.mode);fresh.round=r.round+1;fresh.players=r.players.map((p,i)=>Object.assign(p,{...makePlayer(i,p,now,r.mode),id:p.id}));return fresh}return r;}
- if(r.mode==='rival'&&r.phase==='lobby'){r.started=now;r.ends=now+120000;r.nextDrop=now+2500;r.nextHazard=now+5000;r.nextMonster=now+12000;r.crown.lockedUntil=now+4000;if(r.players.length<2){r.players.forEach(p=>movePlayer(p,r.map,dt,now));return r;}r.phase='live';r.players.forEach((p,i)=>{const spawn=getSpawns(r.mode)[i];p.x=spawn[0]+.5;p.y=spawn[1]+.5;p.vx=p.vy=0;p.input=[0,0];p.invulnerableUntil=now+2500;});}
- if(!r.players.length){r.phase=r.mode==='rival'?'lobby':'live';r.started=now;r.ends=now+(r.mode==='rival'?120000:90000);r.nextDrop=now+2500;r.nextHazard=now+5000;r.nextMonster=now+12000;if(r.crown)r.crown.lockedUntil=now+4000;return r;}
+ if(r.mode==='rival'&&r.phase==='lobby'){r.started=now;r.ends=now+120000;r.nextDrop=now+2500;r.nextHazard=now+5000;r.nextMonster=now+12000;r.nextTreasure=now+4000;r.crown.lockedUntil=now+4000;if(r.players.length<2){r.players.forEach(p=>movePlayer(p,r.map,dt,now));return r;}r.phase='live';r.players.forEach((p,i)=>{const spawn=getSpawns(r.mode)[i];p.x=spawn[0]+.5;p.y=spawn[1]+.5;p.vx=p.vy=0;p.input=[0,0];p.invulnerableUntil=now+2500;});}
+ if(!r.players.length){r.phase=r.mode==='rival'?'lobby':'live';r.started=now;r.ends=now+(r.mode==='rival'?120000:90000);r.nextDrop=now+2500;r.nextHazard=now+5000;r.nextMonster=now+12000;r.nextTreasure=now+4000;if(r.crown)r.crown.lockedUntil=now+4000;return r;}
  if(now>=r.nextDrop){spawnDrop(r,now);r.nextDrop=now+6500}if(now>=r.nextHazard){addHazard(r,now);r.nextHazard=now+(now-r.started>60000?6000:8500)}r.drops=r.drops.filter(d=>d.expires>now);
- for(const p of r.players){if(!p.alive)continue;if(p.active&&p.active.until<=now)p.active=null;const previousX=p.x,previousY=p.y;movePlayer(p,r.map,dt,now);p.survived=Math.floor((now-r.started)/1000);
+ for(const p of r.players){if(!p.alive)continue;if(p.active&&p.active.until<=now)p.active=null;const previousX=p.x,previousY=p.y;movePlayer(p,r.map,dt,now);p.survived=Math.floor((now-r.started)/1000);p.distanceTravelled+=Math.hypot(p.x-previousX,p.y-previousY);
   const magnet=p.active?.type==='titan'?2.1:.95;
-  for(let y=Math.floor(Math.min(previousY,p.y)-magnet);y<=Math.floor(Math.max(previousY,p.y)+magnet);y++)for(let x=Math.floor(Math.min(previousX,p.x)-magnet);x<=Math.floor(Math.max(previousX,p.x)+magnet);x++){const k=x+','+y;if(r.pellets[k]&&segmentDistance(x+.5,y+.5,previousX,previousY,p.x,p.y)<magnet&&clearPath(r.map,p.x,p.y,x+.5,y+.5)){p.score+=10;p.coins++;delete r.pellets[k];r.pendingPellets.push(k);}}
+  for(let y=Math.floor(Math.min(previousY,p.y)-magnet);y<=Math.floor(Math.max(previousY,p.y)+magnet);y++)for(let x=Math.floor(Math.min(previousX,p.x)-magnet);x<=Math.floor(Math.max(previousX,p.x)+magnet);x++){const k=x+','+y;if(r.pellets[k]&&segmentDistance(x+.5,y+.5,previousX,previousY,p.x,p.y)<magnet&&clearPath(r.map,p.x,p.y,x+.5,y+.5)){collectCoins(p,1,10,now);delete r.pellets[k];r.pendingPellets.push(k);}}
   if(!p.inventory){const drop=r.drops.find(d=>segmentDistance(d.x,d.y,previousX,previousY,p.x,p.y)<1.35&&clearPath(r.map,p.x,p.y,d.x,d.y));if(drop){p.inventory=drop.type;p.collected++;p.score+=75;r.drops=r.drops.filter(d=>d!==drop);}}
   const immune=p.active?.type==='invisible'||p.active?.type==='titan';for(const h of r.hazards)if(now>=h.activeAt&&now<h.ends&&Math.abs(p[h.axis]-h.line)<.65&&!immune&&now>=p.invulnerableUntil){p.hp--;p.invulnerableUntil=now+1600;if(p.hp<=0){p.alive=false;p.vx=p.vy=0;p.eliminatedAt=now;break}}
  }
- stepMonsters(r,dt,now);resolveCombat(r,now);updateCrown(r,dt,now);
+ stepTreasures(r,now);stepMonsters(r,dt,now);resolveCombat(r,now);updateCrown(r,dt,now);
  for(const h of r.hazards.filter(h=>h.ends<=now))r.players.filter(p=>p.alive).forEach(p=>{p.dodged++;p.score+=35});r.hazards=r.hazards.filter(h=>h.ends>now);
  if(now>=r.ends||r.players.every(p=>!p.alive)){r.phase='ended';r.ends=now;r.restartAt=now+7000;r.winner=rankPlayers(r.players,r.mode)[0]?.id}return r;
 }
 
-const exports={rooms,createRoom,makePlayer,stepRoom,spawnDrop,usePower,addHazard,resolveCombat,updateCrown,spawnMonsters,stepMonsters};if(typeof module!=='undefined')module.exports=exports;else root.GameEngine=exports;
+const exports={rooms,createRoom,makePlayer,stepRoom,spawnDrop,usePower,addHazard,resolveCombat,updateCrown,spawnMonsters,stepMonsters,spawnTreasureTrail,stepTreasures,collectCoins};if(typeof module!=='undefined')module.exports=exports;else root.GameEngine=exports;
 })(typeof window!=='undefined'?window:globalThis);
